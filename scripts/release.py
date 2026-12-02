@@ -84,17 +84,30 @@ def build():
 
 def upload(code, name, notes, draft, key_file):
     package = package_name()
+    import httplib2
     from google.oauth2 import service_account
+    from google_auth_httplib2 import AuthorizedHttp
     from googleapiclient.discovery import build as api
     from googleapiclient.http import MediaFileUpload
 
     creds = service_account.Credentials.from_service_account_file(
         str(key_file), scopes=["https://www.googleapis.com/auth/androidpublisher"])
-    edits = api("androidpublisher", "v3", credentials=creds, cache_discovery=False).edits()
+    # Long timeout: big bundles take a while to upload and for Play to process on commit.
+    raw_http = httplib2.Http(timeout=600)
+    raw_http.redirect_codes = raw_http.redirect_codes - {308}  # 308 = resumable-upload progress
+    http = AuthorizedHttp(creds, http=raw_http)
+    edits = api("androidpublisher", "v3", http=http, cache_discovery=False).edits()
 
     edit_id = edits.insert(packageName=package, body={}).execute()["id"]
-    media = MediaFileUpload(str(BUNDLE), mimetype="application/octet-stream", resumable=True)
-    uploaded = edits.bundles().upload(packageName=package, editId=edit_id, media_body=media).execute()
+    media = MediaFileUpload(str(BUNDLE), mimetype="application/octet-stream",
+                            chunksize=8 * 1024 * 1024, resumable=True)
+    request = edits.bundles().upload(packageName=package, editId=edit_id, media_body=media)
+    size_mb = BUNDLE.stat().st_size / 1e6
+    uploaded = None
+    while uploaded is None:
+        status, uploaded = request.next_chunk(num_retries=5)
+        if status:
+            print(f"  uploading {status.progress() * size_mb:.0f} / {size_mb:.0f} MB", flush=True)
     print(f"Uploaded bundle, versionCode {uploaded['versionCode']}")
 
     release = {
