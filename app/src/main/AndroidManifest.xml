@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Android Auto dashboard: own drawing on the Surface. Navigation category so it can go full screen
+         (NavigationTemplate) as well as panel + visualizer (MapWithContentTemplate). It never starts
+         navigation, so it never takes navigation focus from Maps/Waze. -->
+    <!-- Spotify mode -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- granted by the in-app setup (Wireless debugging, see setup/SelfSetupService) or from a PC:
+         adb shell pm grant ture.mwdrive android.permission.DUMP -->
+    <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions" />
+    <!-- optional: Spotify spectrum for the car visualizer -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- one-time setup: talks to the phone's own Wireless debugging (adb) server and finds it over mDNS -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <queries>
+        <package android:name="com.spotify.music" />
+    </queries>
+
+    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
+    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
+
+    <application
+        android:label="MW Drive"
+        android:icon="@drawable/ic_launcher"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <!-- Android Auto: the MW Drive dashboard (templated car app). -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="1" />
+
+        <!-- "MW Drive FX": Android Auto visualizer of the drive effects. -->
+        <service
+            android:name=".car.FxCarAppService"
+            android:exported="true"
+            android:label="MW Drive FX"
+            android:icon="@drawable/ic_launcher">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.NAVIGATION" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".spotify.SpotifyFxService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice|mediaPlayback" />
+        <service
+            android:name=".setup.SelfSetupService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <service
+            android:name=".spotify.SpotifyListener"
+            android:exported="true"
+            android:label="MW Drive (Spotify track info)"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <receiver android:name=".spotify.SpotifySessionReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.action.OPEN_AUDIO_EFFECT_CONTROL_SESSION" />
+                <action android:name="android.media.action.CLOSE_AUDIO_EFFECT_CONTROL_SESSION" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- The visualizer full screen without Android Auto (phone on the dash, or an Android head unit that
+             runs normal apps): its own launcher icon so a head unit can open it directly. 60 fps. -->
+        <activity
+            android:name=".ui.VisualizerActivity"
+            android:exported="true"
+            android:label="MW Drive Visualizer"
+            android:icon="@drawable/ic_launcher"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:resizeableActivity="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+    </application>
+</manifest>
