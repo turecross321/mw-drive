@@ -63,6 +63,38 @@ class RevMatchTest {
         assertEquals(1, d.last!!.downshiftEvents)
     }
 
+    /** clutch and blip almost together (the pedal goes down before OBD can see the revs come off the road speed) */
+    private fun quickBlip(d: Drive, decel: Double) {
+        d.run(0.05, -decel, 0f) { maxOf(900.0, it.rpm - 2500.0 / 60) }
+        d.run(0.3, -decel, 0.85f) { minOf(it.v * ratio3 * 1.08, it.rpm + 9000.0 / 60) }
+        d.run(0.15, -decel, 0f) { it.v * ratio3 }
+        d.run(0.6, -decel, 0f) { it.v * ratio3 }
+    }
+
+    private fun sounds(m: Mix) = listOf(m.launchEvents, m.riserEvents, m.crackleEvents, m.nitroEvents, m.shiftEvents)
+
+    @Test fun quickClutchAndBlipPlaysNoSounds() {
+        for (offset in 0 until 100 step 17) {   // every phase of the 10 Hz OBD against the pedal
+            val d = Drive(DriveBrain(), s); d.v = 80.0; d.nextObd = offset.toLong()
+            cruise(d, ratio4)
+            quickBlip(d, 1.0)
+            assertEquals(listOf(0, 0, 0, 0, 0), sounds(d.last!!), "offset $offset labels: ${d.labels.distinct()}")
+        }
+    }
+
+    @Test fun blipRightAfterAPullPlaysNoSounds() {
+        for (offset in 0 until 100 step 17) {
+            val d = Drive(DriveBrain(), s); d.v = 60.0; d.nextObd = offset.toLong()
+            cruise(d, ratio4)
+            d.run(2.0, 8.0, 1f) { it.v * ratio4 }     // a hard pull
+            val before = sounds(d.last!!)
+            d.run(0.4, -7.0, 0f) { it.v * ratio4 }    // off it, onto the brakes (not a crash stop)
+            quickBlip(d, 7.0)
+            assertEquals(before.take(1), sounds(d.last!!).take(1), "no new launch, offset $offset labels: ${d.labels.distinct()}")
+            assertEquals(before[2], d.last!!.crackleEvents, "no crackle from the blip, offset $offset")
+        }
+    }
+
     @Test fun flooringItInGearStillKicksIn() {
         val d = Drive(DriveBrain(), s); d.v = 80.0
         cruise(d, ratio4)

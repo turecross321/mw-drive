@@ -43,6 +43,8 @@ class LogicTest {
         val s = FxSettings(throttleFilter = false); val b = DriveBrain()
         val cruise = b.step(0.05, 80f, 0.2f, 3000f, s)
         assertEquals(0f, cruise.boost)
+        b.step(0.05, 80f, 1f, 3000f, s)                  // rolling, manual box: a moment to rule out a rev-match blip
+        repeat(2) { b.step(0.05, 80f, 1f, 3000f, s) }
         val kick = b.step(0.05, 80f, 1f, 3000f, s)
         assertEquals("Kick-in!", kick.label)
         assertTrue(kick.cutoffHz <= 1800f && kick.whoosh == 1)

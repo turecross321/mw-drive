@@ -90,6 +90,8 @@ class DriveBrain {
     private var steadySince = -1L    // while clutchFree: since when rpm and speed have matched again
     private var blipping = false     // the pedal is a rev-match blip, not a request for power
     private var blipLvl = 0f
+    private var sinceBlip = 99.0     // s since the pedal was last a rev-match blip
+    private var kickWait = 0.0       // s the pedal has looked like a kick-in that is still being checked for a blip
 
     /** Feed each new sample (OBD or simulator). Returns calibrated throttle 0..1 (learned by [cal]). */
     fun onSample(speedKmh: Float, throttleRaw: Float, rpm: Float, ts: Long, s: FxSettings, cal: ThrottleCal = ownCal): Float {
@@ -196,6 +198,7 @@ class DriveBrain {
         val matchContext = s.manualGearbox && speedKmh > 15f && !upshifting && (clutchFree || braking || hitT > 0 || decel > 4.0)
         blipping = throttle > 0.2f && !upshifting && (matchContext || (blipping && clutchFree))
         blipLvl += ((if (blipping) throttle else 0f) - blipLvl) * min(1f, (dt / 0.05).toFloat())
+        sinceBlip = if (blipping) 0.0 else sinceBlip + dt
         if (blipping && kickT > 0 && kickT > KICK - 0.35) { kickT = 0.0; boosting = false }   // a kick that turned out to be a blip
         val t = if (s.throttleBoost && speedKmh > 5f && !blipping) smoothstep(((throttle - 0.45f) / 0.4f).coerceIn(0f, 1f)) else 0f
         if (dt > 0) thrRate = thrRate + ((throttle - lastThrottle) / dt.toFloat() - thrRate) * min(1f, (dt / 0.05).toFloat())
@@ -239,7 +242,13 @@ class DriveBrain {
         val stab = thrRate > 2.5f && throttle > 0.7f && t > 0.2f && !blipping
         val floored = boost > 0.35f && throttle >= KICK_PEDAL
         val fresh = sinceKick > KICK_REPEAT_S || pullAccel >= PROPER_ACCEL
-        if (!boosting && fresh && (floored || (stab && s.throttleBoost && speedKmh > 5f))) {
+        val wantKick = !boosting && fresh && (floored || (stab && s.throttleBoost && speedKmh > 5f))
+        // Rolling with a manual box, the pedal going down might be a rev-match blip whose clutch OBD hasn't seen
+        // yet (the revs only come off the road speed a sample or two later). Hold the kick-in for a moment: a blip
+        // shows itself in that time and the boom never plays. Pulling away from a stop has nothing to wait for.
+        val mayBeBlip = s.manualGearbox && speedKmh > 15f && !upshifting
+        kickWait = if (wantKick && !blipping) kickWait + dt else 0.0
+        if (wantKick && (!mayBeBlip || kickWait >= BLIP_CONFIRM_S)) {
             boosting = true; nitroFired = false
             if (s.kickIn) { kickT = KICK; whooshes++; launches++; sinceKick = 0.0 }
         } else if (boosting && boost < 0.12f && !inShift) boosting = false
@@ -328,7 +337,7 @@ class DriveBrain {
         // crackle: the pedal was well down a moment ago, now it's off, and the revs are high
         thrPeakRecent = max(throttle, thrPeakRecent * exp(-dt / 0.3).toFloat())
         crackleCool -= dt
-        if (s.crackle && thrPeakRecent > 0.55f && throttle < 0.2f && rpm > 4000f && crackleCool <= 0 && !braking) {
+        if (s.crackle && thrPeakRecent > 0.55f && throttle < 0.2f && rpm > 4000f && crackleCool <= 0 && !braking && sinceBlip > 0.5) {
             crackles++; crackleSize = ((rpm - 4000f) / 2500f).coerceIn(0.3f, 1f); crackleCool = 0.8; thrPeakRecent = 0f
         }
         // corners: tilt the music to the outside (with the G), only when actually driving
@@ -401,6 +410,7 @@ class DriveBrain {
         const val KICK_PEDAL = 0.75f          // calibrated pedal for a kick-in (near the floor)
         const val REVERB_FROM = 1.5f          // km/h per s of real acceleration where the reverb starts
         const val REVERB_FULL = 8f            // ... and is at its full amount (~0-100 in 12 s)
+        const val BLIP_CONFIRM_S = 0.15       // a rolling kick-in waits this long to rule out a rev-match blip
         const val KICK_REPEAT_S = 4.0         // a kick-in sooner than this after the last needs real acceleration
         const val PROPER_ACCEL = 5.0          // km/h per s: a real pull (a calm pull-away is ~2-4)
         const val PROPER_SHIFT_RPM = 3500f    // a shift sound needs revs at least this high before the shift

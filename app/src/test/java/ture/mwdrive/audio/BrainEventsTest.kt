@@ -64,6 +64,7 @@ class BrainEventsTest {
             if (tStab < 0 && stab.step(0.016, 60f, minOf(1f, 0.3f + i * 0.1f), 3000f, s).launchEvents > 0) tStab = i
         }
         println("kick-in frame: stab $tStab, slow squeeze $tSlow")
-        assertTrue(tStab in 1..6, "stab kicks in within ~100 ms (frame $tStab)")
+        // rolling with a manual box the kick-in waits ~150 ms (BLIP_CONFIRM_S) to rule out a rev-match blip
+        assertTrue(tStab in 1..16, "stab kicks in within ~250 ms (frame $tStab)")
     }
 }
