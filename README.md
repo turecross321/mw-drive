@@ -219,3 +219,22 @@ downshift: hold CLUTCH, blip the gas, tap −, let go of the clutch (with the cl
 - `car/`: Android Auto dashboard (templated car app + surface renderer; drawn on the GPU once `SurfaceProbe` has
   checked that the car surface is safe, otherwise on the CPU)
 - `ui/`: phone app, test drive and simulated car
+
+## Releasing to Google Play (internal testing)
+
+`python scripts/release.py --notes "What changed"` bumps `versionCode` (+1) and the last number of
+`versionName` in `app/build.gradle.kts`, builds a signed bundle (`:app:bundleRelease`) and publishes it
+to the **internal** test track.
+
+One-time setup:
+1. `pip install -r scripts/requirements.txt`
+2. Signing: `keystore.properties` (see `keystore.properties.example`) in the project root or, shared by all
+   apps, in `~/.android/`; or set `MWDRIVE_STORE_FILE`, `MWDRIVE_STORE_PASSWORD`, `MWDRIVE_KEY_ALIAS`,
+   `MWDRIVE_KEY_PASSWORD`.
+3. Play API: a service-account JSON key (Google Play Android Developer API enabled in its Cloud project) as
+   `play-service-account.json` in the project root or `~/.android/`, or its path in
+   `PLAY_SERVICE_ACCOUNT_JSON`. The service account needs "Release apps to testing tracks" for the app in
+   Play Console → Users and permissions.
+
+Options: `--version-name 1.0`, `--no-bump`, `--no-upload` (build only), `--draft` (required while the
+app itself is still a draft in Play Console).

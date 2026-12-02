@@ -1,8 +1,19 @@
 // MW Drive: drive-reactive music player for phone + Android Auto. Kotlin is built into AGP 9.
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     kotlin("plugin.compose")
 }
+
+// Release signing: keystore.properties in the project root (gitignored), else the shared
+// ~/.android/keystore.properties, or MWDRIVE_* env vars. Keys: storeFile, storePassword, keyAlias, keyPassword.
+val signingProps = Properties().apply {
+    listOf(rootProject.file("keystore.properties"), File(System.getProperty("user.home"), ".android/keystore.properties"))
+        .firstOrNull { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun signingValue(key: String): String? =
+    signingProps.getProperty(key) ?: System.getenv("MWDRIVE_" + key.replace(Regex("([A-Z])"), "_$1").uppercase())
 
 android {
     packaging { resources { excludes += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/versions/9/OSGI-INF/MANIFEST.MF") } }
@@ -13,8 +24,23 @@ android {
         applicationId = "ture.mwdrive"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
+    }
+
+    signingConfigs {
+        create("release") {
+            signingValue("storeFile")?.let { storeFile = rootProject.file(it) }
+            storePassword = signingValue("storePassword")
+            keyAlias = signingValue("keyAlias")
+            keyPassword = signingValue("keyPassword")
+        }
+    }
+
+    buildTypes {
+        release {
+            if (signingValue("storeFile") != null) signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     buildFeatures { compose = true }

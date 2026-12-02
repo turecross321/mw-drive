@@ -3,3 +3,7 @@ build/
 local.properties
 .idea/
 *.iml
+keystore.properties
+play-service-account.json
+*.jks
+app/release/
