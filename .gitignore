@@ -7,3 +7,4 @@ keystore.properties
 play-service-account.json
 *.jks
 app/release/
+__pycache__/
