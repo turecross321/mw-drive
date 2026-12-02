@@ -33,10 +33,12 @@ class GForce {
     fun onSpeed(speedKmh: Float, tSec: Double) {
         if (!lastSpeed.isNaN()) {
             val dt = tSec - lastT
-            if (dt in 0.02..2.0) {
+            // closer than 20 ms (60 fps frames): keep the older reference so the difference stays meaningful
+            if (dt < 0.02) return
+            if (dt <= 2.0) {
                 val g = ((speedKmh - lastSpeed) / dt / KMH_PER_S_PER_G).toFloat()
                 rawLong = rawLong * 0.5f + g * 0.5f
-            } else if (dt > 2.0) rawLong = 0f
+            } else rawLong = 0f
         }
         lastSpeed = speedKmh; lastT = tSec
     }

@@ -10,6 +10,7 @@ import ture.mwdrive.audio.SfxSynth
 import ture.mwdrive.audio.ThrottleCal
 import ture.mwdrive.demo.DemoDrive
 import ture.mwdrive.obd.ObdClient
+import ture.mwdrive.obd.SignalSmoother
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -107,15 +108,23 @@ object DriveEngine {
         var throttle = 0f
         var obdHz = 0f
         var lastSampleTs = 0L
+        // OBD only answers ~10-20 times a second: the 60 Hz loop reads these instead of the raw steps
+        val smoothSpeed = SignalSmoother(min = 0f)
+        val smoothRpm = SignalSmoother(min = 0f, trend = 0.8f)
+        val smoothThr = SignalSmoother(min = 0f, max = 1f, trend = 0.5f)   // pedal stabs: don't overshoot much
         sc.launch {
             DriveState.car.collect { c ->
-                if (!c.connected) return@collect
+                if (!c.connected) { smoothSpeed.reset(); smoothRpm.reset(); smoothThr.reset(); return@collect }
                 if (DriveState.demo.value && DemoDrive.mustStop(c)) DriveState.demo.value = false   // real car moving: demo off
                 if (lastSampleTs > 0 && c.timestamp > lastSampleTs) obdHz = obdHz * 0.8f + 0.2f * (1000f / (c.timestamp - lastSampleTs))
                 lastSampleTs = c.timestamp
                 if (!DriveState.sim.value.enabled && !DriveState.demo.value) {
                     throttle = brain.onSample(c.speedKmh, c.throttleRaw, c.rpm, c.timestamp, DriveState.settings.value, cal)
                     saveCal()
+                    val now = SystemClock.elapsedRealtime()
+                    smoothSpeed.onSample(c.speedKmh, c.timestamp, now)
+                    smoothRpm.onSample(c.rpm, c.timestamp, now)
+                    smoothThr.onSample(throttle, c.timestamp, now)
                 }
             }
         }
@@ -161,6 +170,10 @@ object DriveEngine {
                 val (speed, thr, rpm) = when {
                     sim.enabled -> Triple(sim.speedKmh, sim.throttlePct, sim.rpm)
                     d != null -> Triple(d.speedKmh, demoThrottle, d.rpm)
+                    car.connected && smoothSpeed.hasData -> {
+                        val ms = SystemClock.elapsedRealtime()
+                        Triple(smoothSpeed.value(ms), smoothThr.value(ms), smoothRpm.value(ms))
+                    }
                     car.connected -> Triple(car.speedKmh, throttle, car.rpm)
                     else -> Triple(SPEED_WITHOUT_DATA, 0f, 0f)
                 }
